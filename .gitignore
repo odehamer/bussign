@@ -21,5 +21,9 @@ players.json
 players.json.tmp
 bets.json
 bets.json.tmp
+
+# The game picked for the live odds graph
+odds.json
+odds.json.tmp
 blackjack.json
 blackjack.json.tmp

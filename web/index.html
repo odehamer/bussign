@@ -90,6 +90,11 @@
     padding: 8px 14px; border-radius: 999px; border: 1px solid var(--panel-edge); background: #0f1115;
     font-size: 14px; cursor: pointer;
   }
+  #odds-pick { min-width: 0; }
+  #odds-pick select {
+    flex: 1; min-width: 0; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--panel-edge);
+    background: #0f1115; color: var(--text); font: inherit; font-size: 15px;
+  }
   .scene input { position: absolute; opacity: 0; pointer-events: none; }
   .scene:has(input:checked) { border-color: var(--accent); background: #0f1d1f; color: var(--accent); }
   .scene:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -334,6 +339,13 @@
             <span><span class="mode-name">Sports</span><span class="mode-desc">This week's football games, on a loop</span></span>
           </label>
           <label class="mode">
+            <input type="radio" name="mode" value="odds">
+            <span><span class="mode-name">Live odds</span><span class="mode-desc">Kalshi's win chances for an NFL game, as a line graph</span></span>
+          </label>
+          <div class="scenes" id="odds-pick" hidden>
+            <select id="odds-game" aria-label="Game for the odds graph"></select>
+          </div>
+          <label class="mode">
             <input type="radio" name="mode" value="ambient">
             <span><span class="mode-name">Ambient</span><span class="mode-desc">A calm moving scene. Pick one below</span></span>
           </label>
@@ -571,7 +583,7 @@
   const sceneInputs = () => document.querySelectorAll('#scenes input[name="scene"]');
   let modeSaving = false;
 
-  const MODE_NAMES = { normal: "Normal", music: "Music", sports: "Sports", ambient: "Ambient", drawing: "Drawing" };
+  const MODE_NAMES = { normal: "Normal", music: "Music", sports: "Sports", odds: "Live odds", ambient: "Ambient", drawing: "Drawing" };
   const GAME_NAMES = { blackjack: "Blackjack", hangman: "Hangman", slots: "Slots", leaderboard: "the leaderboard",
                        pool: "8-ball pool" };
 
@@ -579,6 +591,8 @@
     modeInputs().forEach((input) => { input.checked = input.value === mode; });
     // The scene choices only show while ambient mode is picked
     $("scenes").hidden = mode !== "ambient";
+    $("odds-pick").hidden = mode !== "odds";
+    if (mode === "odds") loadOdds();
     // Games aren't in the mode list; say which one is on the sign
     $("game-now").textContent = GAME_NAMES[mode] ? `Playing ${GAME_NAMES[mode]} on the sign. Its controls are on the Games tab.` : "";
     sceneInputs().forEach((input) => { input.checked = input.value === settingValues.ambient_scene; });
@@ -628,6 +642,35 @@
   });
   sceneInputs().forEach((input) => {
     input.addEventListener("change", () => switchMode({ display_mode: "ambient", ambient_scene: input.value }));
+  });
+
+  // ---- Live odds: which game the graph follows ----
+  async function loadOdds() {
+    const select = $("odds-game");
+    if (document.activeElement === select) return;  // don't swap the list out while it's open
+    try {
+      const data = await api("GET", "/api/odds");
+      select.textContent = "";
+      const showing = data.events.find((e) => e.ticker === data.showing);
+      select.append(new Option(showing && data.choice === "auto" ? `Auto (showing ${showing.label})` : "Auto: favorite team, then live games", "auto"));
+      data.events.forEach((e) => {
+        const when = e.state === "in" ? "LIVE" : e.state === "post" ? "Final"
+          : e.kickoff ? new Date(e.kickoff).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+        const chance = [e.away, e.home].map((t) => (e.prices[t] == null ? "" : `${t} ${e.prices[t]}%`)).filter(Boolean).join(" \u00b7 ");
+        select.append(new Option([e.label, when, chance].filter(Boolean).join(" \u2014 "), e.ticker));
+      });
+      select.value = data.events.some((e) => e.ticker === data.choice) ? data.choice : "auto";
+    } catch (e) {}
+  }
+  $("odds-game").addEventListener("change", async () => {
+    try {
+      await api("POST", "/api/odds", { event: $("odds-game").value });
+      $("mode-status").textContent = "";
+      setTimeout(() => { loadOdds(); updateLive(); }, 2500);  // the graph loads in a moment
+    } catch (e) {
+      $("mode-status").textContent = e.message;
+      $("mode-status").classList.add("error");
+    }
   });
 
   // ---- Settings (rendered from the fields the sign sends) ----

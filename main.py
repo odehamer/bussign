@@ -27,6 +27,7 @@ import slots
 import players as player_profiles
 import sportsbook
 import pool
+import oddsgraph
 
 # NECESSARY!!!!! VVVVV
 sys.path.append(os.path.abspath('/home/pi/rpi-rgb-led-matrix/bindings/python'))
@@ -144,7 +145,7 @@ NFL_TEAMS = [
 ]
 SETTINGS_FIELDS = [
     {"key": "display_mode", "section": "Mode", "label": "Display mode", "type": "choice",
-     "options": [["normal", "Clock, weather & buses"], ["music", "Music only"], ["sports", "Football scores"],
+     "options": [["normal", "Clock, weather & buses"], ["music", "Music only"], ["sports", "Football scores"], ["odds", "Live odds"],
                  ["ambient", "Ambient"], ["drawing", "Drawing"], ["blackjack", "Blackjack"], ["hangman", "Hangman"],
                  ["slots", "Slots"], ["leaderboard", "Leaderboard"], ["pool", "8-ball pool"],
                  ["auto", "Auto"]]},
@@ -260,6 +261,8 @@ def update_settings(changes):
         reset_fantasy()
     if "display_mode" in changes or "fantasy_enabled" in changes or "sleeper_username" in changes:
         nfl_week_wakeup.set()
+    if changes.get("display_mode") == "odds":
+        odds_graph.wake()  # load the graph right away instead of on its next refresh
     if "display_mode" in changes or "auto_sports" in changes:
         spotify_wakeup.set()
     return dict(new_settings), None
@@ -1834,11 +1837,22 @@ def show_pool():
 
 pool_table = pool.Pool(game_players, game_fonts, on_play=show_pool)
 
+
+def show_odds():
+    # Picking a game for the odds graph puts it on the sign
+    if settings["display_mode"] != "odds":
+        update_settings({"display_mode": "odds"})
+
+
+# Kalshi win chances for one NFL game; it only downloads while the mode is on screen
+odds_graph = oddsgraph.OddsGraph(os.path.join(APP_DIR, "odds.json"), lambda: settings["favorite_team"],
+                                 lambda: current_mode() == "odds", game_fonts, on_pick=show_odds)
+
 # Control page first, so it's up within seconds of a restart even if a data source is slow
 try:
     web.start_server(WEB_PORT, WEB_PIN, os.path.join(APP_DIR, "web", "index.html"),
                      SETTINGS_FIELDS, get_settings, update_settings, matrix.screen_png, current_mode, painting, card_table, word_game, slot_machine,
-                     game_players, nfl_book, pool_table)
+                     game_players, nfl_book, pool_table, odds_graph)
     print(f"Control page running on port {WEB_PORT}{' (PIN required)' if WEB_PIN else ''}")
 except Exception as e:
     # The sign keeps working without the control page
@@ -1916,6 +1930,15 @@ try:
             offscreen_canvas = matrix.SwapOnVSync(offscreen_canvas)
             time.sleep(NFL_TICKER_FRAME)
             cycle_start = 0.0  # start a fresh cycle if blackjack mode ends
+            continue
+
+        # Live odds: a line graph of Kalshi's prices for one NFL game
+        if mode == "odds":
+            offscreen_canvas.brightness = brightness
+            odds_graph.draw(offscreen_canvas, time.monotonic())
+            offscreen_canvas = matrix.SwapOnVSync(offscreen_canvas)
+            time.sleep(0.1)
+            cycle_start = 0.0  # start a fresh cycle if odds mode ends
             continue
 
         # 8-ball pool: the balls roll here, shots come from the control page
