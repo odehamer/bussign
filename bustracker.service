@@ -16,6 +16,9 @@ WorkingDirectory=/home/pi/bustracker
 User=root
 EnvironmentFile=-/home/pi/bustracker/.env
 Environment=PYTHONUNBUFFERED=1
+# Hold the CPU at a steady 1.2 GHz. At 60C a Pi 3B+ keeps hopping between 1.4 and 1.2 GHz, and the
+# LED library times its flashes with CPU loops, so every hop shows up as flicker.
+ExecStartPre=-/bin/sh -c 'echo 1200000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq'
 ExecStart=/home/pi/bustracker/.venv/bin/python /home/pi/bustracker/main.py
 Restart=always
 RestartSec=5
