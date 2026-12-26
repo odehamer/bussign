@@ -472,9 +472,10 @@ def get_bus_screen(count=3):
 
 def draw_bus_waits(canvas, screen, y_pos, x):
     waits, colors = screen["waits"], screen["colors"]
-    graphics.DrawText(canvas, wait_time_font, x + 2, 10, colors[0], waits[0])
-    graphics.DrawText(canvas, wait_time_font, x + 2, 20, colors[1], waits[1])
-    graphics.DrawText(canvas, wait_time_font, x + 2, 30, colors[2], waits[2])
+    # On these rows the text never uses the LED at (43, 9), whose green is dead
+    graphics.DrawText(canvas, wait_time_font, x + 2, 9, colors[0], waits[0])
+    graphics.DrawText(canvas, wait_time_font, x + 2, 19, colors[1], waits[1])
+    graphics.DrawText(canvas, wait_time_font, x + 2, 29, colors[2], waits[2])
     for i, letter in enumerate(screen["label"]):
         y = 10 * (i + 1) + y_pos
         if letter == " " or y < 0 or y > 45:
