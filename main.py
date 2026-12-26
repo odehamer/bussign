@@ -55,10 +55,9 @@ WEATHER_LON = os.getenv("WEATHER_LON", "")
 
 BUS_DURATION_MULTIPLIER = 1
 
-# Bus cycle: wait times while "BUS TRACKER" scrolls, then arrival times
+# Bus cycle: wait times while "BUS TRACKER" scrolls, then straight to arrival times
 LABEL_PAUSE = 0.5          # seconds the label holds still before scrolling
 FRAME_INTERVAL = 0.115625  # seconds per scroll pixel
-ARRIVAL_PAUSE = 0.25
 ARRIVAL_SECONDS = 6
 
 # Spotify is only used in music mode (and auto mode, to notice a song starting)
@@ -460,7 +459,6 @@ def get_bus_screen(count=3):
     label = "BUS TRACKER"
     scroll_pixels = 10 * (len(label) - 3)
     scroll_end = LABEL_PAUSE + scroll_pixels * FRAME_INTERVAL
-    arrivals_start = scroll_end + ARRIVAL_PAUSE
     return {
         "waits": waits,
         "arrivals": arrivals,
@@ -468,8 +466,7 @@ def get_bus_screen(count=3):
         "label": label,
         "scroll_pixels": scroll_pixels,
         "scroll_end": scroll_end,
-        "arrivals_start": arrivals_start,
-        "cycle_seconds": arrivals_start + ARRIVAL_SECONDS,
+        "cycle_seconds": scroll_end + ARRIVAL_SECONDS,
     }
 
 
@@ -496,7 +493,7 @@ def draw_bus(canvas, screen, elapsed, x):
     if elapsed < screen["scroll_end"]:
         y_pos = -min(screen["scroll_pixels"], max(0, int((elapsed - LABEL_PAUSE) / FRAME_INTERVAL)))
         draw_bus_waits(canvas, screen, y_pos, x)
-    elif elapsed >= screen["arrivals_start"]:
+    else:
         draw_bus_arrivals(canvas, screen["arrivals"], screen["colors"], x)
 
 
